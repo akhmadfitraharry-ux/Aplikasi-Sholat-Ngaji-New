@@ -1,0 +1,107 @@
+<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-192.png"><meta name="theme-color" content="#0f6b5c"><title>Jurnal Sholat dan Mengaji</title>
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&family=Nunito:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:#eef5f1;--card:#fff;--ink:#14302c;--mut:#5d7570;--main:#0f6b5c;--gold:#e9b44c;--line:#d5e5de}
+@media(prefers-color-scheme:dark){:root{--bg:#0b1c1a;--card:#132b27;--ink:#e8f3ee;--mut:#9ab5ae;--main:#2a9d84;--line:#244540}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Nunito,sans-serif}
+main{max-width:520px;margin:auto;padding:14px 14px 100px}h1,h2,h3,.big{font-family:'Baloo 2',sans-serif;line-height:1.2;margin:0 0 8px}
+.hero{color:#fff;text-align:center;padding:42px 20px 22px;border-radius:50% 50% 24px 24px/120px 120px 24px 24px;background:linear-gradient(#17305c,#0f6b5c);margin-bottom:14px}
+.hero .big{font-size:2.6rem;color:var(--gold)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px;margin-bottom:12px}
+input,textarea,button,select{font:inherit;color:inherit;width:100%;padding:11px;border-radius:12px;border:1px solid var(--line);background:var(--card);margin-top:6px}
+button{cursor:pointer;font-weight:700}.p{background:var(--main);color:#fff;border:0}
+.row{display:flex;gap:6px;align-items:center}.on{background:var(--main);color:#fff}.on.no{background:#6b7280}
+.grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}.grid button{padding:7px 0;margin:0}
+.bar{height:9px;background:#8884;border-radius:9px;overflow:hidden}.bar i{display:block;height:100%;background:var(--gold)}
+nav{position:fixed;bottom:12px;left:12px;right:12px;max-width:492px;margin:auto;display:flex;gap:4px;background:var(--card);border:1px solid var(--line);border-radius:22px;padding:4px 8px 10px}
+nav button{border:0;font-size:.85rem}small{color:var(--mut)}.hero small{color:#dcefe8}
+table{width:100%;border-collapse:collapse;font-size:.8rem;text-align:center}td,th{border:1px solid #999;padding:2px}
+.print{display:none}
+@media print{:root{--ink:#000;--mut:#333;--card:#fff}body{background:#fff}main,nav{display:none}.print{display:block}.page{break-after:page;font-size:11px;-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+</style></head><body><main id="app"></main><div class="print" id="pr"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="config.js"></script>
+<script>
+const db=supabase.createClient(SB_URL,SB_KEY);
+const P=['Subuh','Zuhur','Asar','Magrib','Isya'],S=['Belum','Sendiri','Berjamaah'],CREDIT='<p style="text-align:center"><small>design by Akhmad Fitra Harry, S.Pd</small></p>';
+let D={siswa:{},j:{},set:{kelas:'3A',sekolah:'',guru:''}},formGuru=false,myPin='',pasang=null,live=null,timer;
+const cek=r=>{if(r.error){alert('Gagal: '+r.error.message);throw r.error}return r.data};
+const $=i=>document.getElementById(i),esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const iso=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const today=()=>iso(new Date());
+let me=null,view='home',date=today(),month=today().slice(0,7),guru=false,tab='hari';
+const days=()=>{const[y,m]=month.split('-');return Array.from({length:new Date(y,m,0).getDate()},(_,i)=>month+'-'+String(i+1).padStart(2,'0'))};
+const get=(n,d)=>(D.j[n]||{})[d];
+const count=e=>e?e.s.filter(x=>x>0).length:0;
+function stat(n){let r={isi:0,sholat:0,jamaah:0,ngaji:0};days().forEach(d=>{const e=get(n,d);if(!e)return;r.isi++;r.sholat+=count(e);r.jamaah+=e.s.filter(x=>x==2).length;r.ngaji+=e.n?1:0});return r}
+const stats=r=>`<div class="row" style="text-align:center">${[['isi','hari terisi'],['sholat','kali sholat'],['jamaah','berjamaah'],['ngaji','hari mengaji']].map(([k,l])=>`<div style="flex:1"><div class="big">${r[k]}</div><small>${l}</small></div>`).join('')}</div>`;
+const monthPick=()=>`<input type="month" aria-label="Bulan" value="${month}" onchange="if(this.value){if(guru)ganti(this.value);else{month=this.value;render()}}">`;
+function cal(n){const off=(new Date(month+'-01T00:00').getDay()+6)%7;return `<div class="card">${monthPick()}<div class="grid" style="margin-top:8px">${['Sn','Sl','Rb','Km','Jm','Sb','Mg'].map(x=>`<small>${x}</small>`).join('')}${'<span></span>'.repeat(off)}${days().map(d=>{const e=get(n,d);return `<button ${d>today()?'disabled style="opacity:.35"':''} style="${e?`background:rgba(42,157,132,${.25+count(e)*.15})`:''}" onclick="open_('${d}')">${+d.slice(8)}${e&&e.n?'•':''}</button>`}).join('')}</div></div>`}
+let anak=null;
+function open_(d){date=d;if(guru){tab='hari';anak=null}else view='isi';render()}
+
+function login(){const h=new Date().getHours();return `<div class="hero"><div class="big">☪</div><h1>Jurnal Sholat dan Mengaji</h1><small>${esc(D.set.sekolah||'Kelas '+D.set.kelas)}</small></div>
+<div class="card"><h3>Selamat ${h<11?'pagi':h<15?'siang':h<18?'sore':'malam'}</h3><input id="nisn" inputmode="numeric" placeholder="Ketik NISN kamu"><input id="pin" type="password" inputmode="numeric" placeholder="PIN dari guru"><button class="p" onclick="masuk()">Masuk</button></div>
+${formGuru?'<div class="card"><input id="em" type="email" placeholder="Email guru"><input id="pw" type="password" placeholder="Kata sandi"><button class="p" onclick="loginGuru()">Buka panel guru</button></div>':'<button onclick="masukGuru()">Masuk sebagai guru</button>'}${pasang?'<button class="p" onclick="instal()">Pasang aplikasi di HP</button>':''}<p style="text-align:center"><small>Isi jurnal setiap hari dengan jujur. Gurumu bisa melihat rekapnya.</small></p>${CREDIT}`}
+async function masuk(){const n=$('nisn').value.trim(),p=$('pin').value.trim(),x=cek(await db.rpc('siswa_data',{p_nisn:n,p_pin:p}));if(!x)return alert('NISN atau PIN salah. Setelah 5 kali salah, tunggu 15 menit.');me=n;myPin=p;D={siswa:{[n]:x.nama},j:{[n]:x.jurnal},set:x.set||D.set};view='home';render()}
+async function masukGuru(){const{data}=await db.auth.getSession();if(!data.session){formGuru=true;return render()}await mulai()}
+async function loginGuru(){cek(await db.auth.signInWithPassword({email:$('em').value.trim(),password:$('pw').value}));await mulai()}
+async function mulai(){await muat();guru=true;formGuru=false;if(!live){live=db.channel('kelas');['siswa','jurnal','pengaturan'].forEach(t=>live.on('postgres_changes',{event:'*',schema:'public',table:t},segar));live.subscribe()}render()}
+function segar(){clearTimeout(timer);timer=setTimeout(async()=>{if(!guru)return;await muat();if(!/INPUT|TEXTAREA/.test(document.activeElement.tagName))render()},400)}
+async function semua(q){let out=[];for(let i=0;;i+=1000){const d=cek(await q().range(i,i+999));out=out.concat(d);if(d.length<1000)return out}}
+async function muat(){const hari=days(),x={siswa:{},pin:{},j:{},set:D.set};
+(await semua(()=>db.from('siswa').select('*').order('nisn'))).forEach(r=>{x.siswa[r.nisn]=r.nama;x.pin[r.nisn]=r.pin});
+(await semua(()=>db.from('jurnal').select('*').gte('tgl',hari[0]).lte('tgl',hari.at(-1)).order('tgl').order('nisn'))).forEach(r=>(x.j[r.nisn]=x.j[r.nisn]||{})[r.tgl]=r.isi);
+const s=cek(await db.from('pengaturan').select('isi').maybeSingle());if(s)x.set=s.isi;D=x}
+async function ganti(m){month=m;await muat();render()}
+async function keluar(){await db.auth.signOut();db.removeAllChannels();live=null;guru=false;D.siswa={};D.j={};date=today();month=date.slice(0,7);render()}
+
+function lencana(n,r){const L=[['🌱','Mulai Rajin','7 hari terisi',r.isi>=7],['🕌','Sholat Lengkap','5 waktu dalam sehari',days().some(d=>count(get(n,d))==5)],['🤝','Cinta Berjamaah','10 kali berjamaah',r.jamaah>=10],['📖','Sahabat Al-Qur’an','7 hari mengaji',r.ngaji>=7]];
+return `<div class="card"><h3>Lencana bulan ini</h3>${L.map(([i,a,b,ok])=>`<p style="opacity:${ok?1:.35}">${i} <b>${a}</b><br><small>${b}${ok?' ✓':''}</small></p>`).join('')}</div>`}
+function siswa(){const s=D.siswa[me],r=stat(me),total=days().length;let body;
+if(view=='home'){const week=[...Array(7)].map((_,i)=>{const d=new Date();d.setDate(d.getDate()-6+i);const e=get(me,iso(d));return `<button class="${e?'on':''}" onclick="open_('${iso(d)}')">${d.getDate()}<br>${e?count(e):'–'}</button>`}).join('');
+body=`<div class="hero"><small>Assalamu’alaikum,</small><h1>${esc(s)}</h1><div class="big">${count(get(me,today()))}/5</div><small>sholat hari ini</small><button onclick="open_(today())" style="background:var(--gold);color:#14302c">Isi jurnal hari ini</button></div>
+<div class="card"><h3>Bulan ${month}</h3><div class="bar"><i style="width:${r.isi/total*100}%"></i></div><small>${r.isi} dari ${total} hari terisi</small></div>
+<div class="card"><h3>7 hari terakhir</h3><div class="grid">${week}</div></div>`}
+else if(view=='isi'){const e=get(me,date)||{s:[0,0,0,0,0],n:0,b:'',o:0};window.draft=JSON.parse(JSON.stringify(e));
+body=`<h2>Isi jurnal</h2><input type="date" aria-label="Tanggal" value="${date}" max="${today()}" onchange="if(this.value&&this.value<=today())open_(this.value)">
+${P.map((p,i)=>`<div class="card"><h3>${p}</h3><div class="row">${S.map((t,v)=>`<button class="${e.s[i]==v?'on'+(v?'':' no'):''}" onclick="draft.s[${i}]=${v};pick(this)">${t}</button>`).join('')}</div></div>`).join('')}
+<div class="card"><h3>Mengaji</h3><div class="row">${['Tidak','Ya, mengaji'].map((t,v)=>`<button class="${e.n==v?'on':''}" onclick="draft.n=${v};pick(this)">${t}</button>`).join('')}</div><input id="bac" placeholder="Bacaan, contoh: Iqro 4 hal. 10" value="${esc(e.b)}">
+<label class="row"><input type="checkbox" style="width:auto" ${e.o?'checked':''} onchange="draft.o=+this.checked"> Sudah diparaf orang tua</label></div><button class="p" onclick="simpan()">Simpan jurnal</button>`}
+else body=`<h2>Riwayat</h2>${cal(me)}<div class="card">${stats(r)}</div>${lencana(me,r)}`;
+return body+`<nav>${[['home','Beranda'],['isi','Isi'],['cal','Riwayat']].map(([v,t])=>`<button class="${view==v?'on':''}" onclick="view='${v}';date=today();render()">${t}</button>`).join('')}<button onclick="me=null;render()">Keluar</button></nav>`}
+function pick(b){[...b.parentNode.children].forEach(x=>x.className='');b.className='on'+(b.textContent=='Belum'?' no':'')}
+const antre=()=>{try{return JSON.parse(localStorage.getItem('antre'))||[]}catch(e){return[]}};
+const taruh=a=>localStorage.setItem('antre',JSON.stringify(a));
+const sama=(a,b)=>a.p_nisn==b.p_nisn&&a.p_tgl==b.p_tgl;
+async function simpan(){draft.b=$('bac').value;const q={p_nisn:me,p_pin:myPin,p_tgl:date,p_isi:draft},r=await db.rpc('simpan_jurnal',q);let pesan='Jurnal tersimpan.';
+if(r.error){if(navigator.onLine&&!/fetch|network|load failed/i.test(r.error.message))return alert('Gagal: '+r.error.message);taruh([...antre().filter(x=>!sama(x,q)),q]);pesan='Tidak ada internet. Jurnal disimpan di HP dan dikirim saat tersambung.'}
+else if(!r.data)return alert('Gagal menyimpan. Keluar lalu masuk lagi.');else taruh(antre().filter(x=>!sama(x,q)));
+(D.j[me]=D.j[me]||{})[date]=draft;view='home';render();alert(pesan)}
+let sibuk=false;
+async function kirim(){if(sibuk)return;sibuk=true;let n=0,tolak=0;for(const q of antre()){const r=await db.rpc('simpan_jurnal',q);if(r.error)continue;r.data?n++:tolak++;taruh(antre().filter(x=>JSON.stringify(x)!=JSON.stringify(q)))}sibuk=false;if(n)alert(n+' jurnal tertunda sudah terkirim.');if(tolak)alert(tolak+' jurnal tertunda ditolak karena PIN berubah. Isi ulang jurnalnya.')}
+addEventListener('online',kirim);
+
+function panel(){const ids=Object.keys(D.siswa).sort((a,b)=>D.siswa[a].localeCompare(D.siswa[b]));const done=ids.filter(n=>get(n,date)).length;let b;
+if(tab=='hari')b=`<input type="date" aria-label="Tanggal" value="${date}" onchange="if(this.value){date=this.value;ganti(date.slice(0,7))}"><div class="card">${ids.map(n=>{const e=get(n,date);return `<p>${e?'✅':'⬜'} <b>${esc(D.siswa[n])}</b><br><small>${e?count(e)+'/5 sholat'+(e.n?', mengaji '+esc(e.b):''):'Belum mengisi'}</small></p>`}).join('')||'Belum ada siswa. Tambahkan di tab Siswa.'}</div>`;
+if(tab=='rekap'&&anak&&D.siswa[anak])b=`<button onclick="anak=null;render()">← Semua siswa</button><h2>${esc(D.siswa[anak])}</h2>${cal(anak)}<div class="card">${stats(stat(anak))}</div>${lencana(anak,stat(anak))}<button class="p" onclick="cetak('${anak}')">Cetak laporan</button>`;
+else if(tab=='rekap')b=monthPick()+`<button class="p" onclick="cetak()">Cetak semua</button><button onclick="csv()">Unduh rekap CSV</button>`+ids.map(n=>`<div class="card"><h3>${esc(D.siswa[n])}</h3>${stats(stat(n))}<button onclick="anak='${n}';render()">Lihat kalender</button><button onclick="cetak('${n}')">Cetak laporan</button></div>`).join('');
+if(tab=='siswa')b=`<div class="card"><h3>Tambah atau impor siswa</h3><small>Satu siswa per baris: Nama, NISN. Bisa disalin dari Excel.</small><textarea id="imp" rows="5" placeholder="Siti Aisyah, 0123456789"></textarea><input type="file" accept=".csv" aria-label="Berkas CSV" onchange="this.files[0].text().then(t=>$('imp').value=t)"><button class="p" onclick="impor()">Impor</button></div>
+<div class="card">${ids.map(n=>`<div class="row"><span style="flex:1">${esc(D.siswa[n])}<br><small>NISN ${n}, PIN <b>${D.pin[n]}</b></small></span><button style="width:auto" onclick="pinBaru('${n}')">PIN baru</button><button style="width:auto" onclick="hapus('${n}')">Hapus</button></div>`).join('')||'Belum ada siswa.'}</div>`;
+if(tab=='atur')b=`<div class="card">${[['kelas','Kelas'],['sekolah','Sekolah'],['guru','Nama guru']].map(([k,l])=>`<label>${l}<input value="${esc(D.set[k])}" onchange="atur('${k}',this.value)"></label>`).join('')}</div><div class="card"><button onclick="backup()">Unduh cadangan</button><label>Pulihkan cadangan<input type="file" accept=".json" onchange="pulih(this.files[0])"></label></div>`;
+return `<div class="hero"><h2>Panel Guru</h2><div class="big">${done}/${ids.length}</div><small>siswa mengisi pada ${date}</small></div>${b}${CREDIT}<nav>${[['hari','Harian'],['rekap','Rekap'],['siswa','Siswa'],['atur','Atur']].map(([v,t])=>`<button class="${tab==v?'on':''}" onclick="tab='${v}';render()">${t}</button>`).join('')}<button onclick="keluar()">Keluar</button></nav>`}
+async function impor(){const m={};$('imp').value.split('\n').forEach(l=>{const c=l.split(/[,;\t]/).map(x=>x.trim().replace(/^"|"$/g,''));const n=c.find(x=>/^\d{5,}$/.test(x)),nm=c.find(x=>x&&!/^\d+$/.test(x));if(n&&nm)m[n]={nisn:n,nama:nm}});const a=Object.values(m);if(a.length)cek(await db.from('siswa').upsert(a));await muat();render();alert(a.length+' siswa diimpor.')}
+async function hapus(n){if(confirm('Hapus '+D.siswa[n]+' beserta jurnalnya?')){cek(await db.from('siswa').delete().eq('nisn',n));await muat();render()}}
+async function pinBaru(n){if(!confirm('Ganti PIN '+D.siswa[n]+'?'))return;const pin=String(crypto.getRandomValues(new Uint32Array(1))[0]%1000000).padStart(6,'0');cek(await db.from('siswa').update({pin,gagal:0,kunci:null}).eq('nisn',n));await muat();render()}
+async function atur(k,v){D.set[k]=v;cek(await db.from('pengaturan').upsert({id:1,isi:D.set}))}
+function csv(){const q=v=>'"'+String(v).replace(/^[=+\-@]/,"'$&").replace(/"/g,'""')+'"';const rows=[['Nama','NISN','Hari terisi','Kali sholat','Berjamaah','Hari mengaji'],...Object.keys(D.siswa).map(n=>{const r=stat(n);return[D.siswa[n],n,r.isi,r.sholat,r.jamaah,r.ngaji]})];
+const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+rows.map(r=>r.map(q).join(';')).join('\r\n')],{type:'text/csv'}));a.download='rekap-'+month+'.csv';a.click()}
+function backup(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(D)]));a.download='cadangan-jurnal.json';a.click()}
+async function pulih(f){try{const x=JSON.parse(await f.text()),s=Object.entries(x.siswa).map(([nisn,nama])=>({nisn,nama}));cek(await db.from('siswa').upsert(s));const j=Object.entries(x.j).filter(([n])=>x.siswa[n]).flatMap(([nisn,h])=>Object.entries(h).map(([tgl,isi])=>({nisn,tgl,isi})));if(j.length)cek(await db.from('jurnal').upsert(j));await muat();render();alert('Data lama sudah dipindahkan.')}catch(e){alert('Cadangan gagal dipulihkan.')}}
+function cetak(one){const ids=one?[one]:Object.keys(D.siswa);$('pr').innerHTML=ids.map(n=>{const r=stat(n);return `<div class="page"><h2 style="background:#0f6b5c;color:#fff;padding:10px;-webkit-print-color-adjust:exact;print-color-adjust:exact">Laporan Sholat dan Mengaji ${month}</h2><p><b>${esc(D.siswa[n])}</b> (NISN ${n})<br>Kelas ${esc(D.set.kelas)}, ${esc(D.set.sekolah)}</p>${stats(r)}<p><b>Kelengkapan: ${Math.round(r.isi/days().length*100)}%</b></p><div class="bar"><i style="width:${r.isi/days().length*100}%"></i></div><p>Catatan: ${r.isi<days().length/2?'Mohon Ayah/Bunda mendampingi ananda mengisi jurnal lebih rutin.':r.sholat<r.isi*5?'Sudah baik. Mari lengkapi sholat lima waktu.':'Masyaallah, pertahankan!'}</p><table><tr><th>Tgl</th>${P.map(p=>`<th>${p}</th>`).join('')}<th>Mengaji</th></tr>${days().map(d=>{const e=get(n,d);return `<tr><td>${+d.slice(8)}</td>${P.map((_,i)=>`<td style="background:${e?['#fde2e2','#fff1c7','#cdeedd'][e.s[i]]:''}">${e?['–','S','J'][e.s[i]]:''}</td>`).join('')}<td>${e&&e.n?esc(e.b||'✓'):''}</td></tr>`}).join('')}</table><p><small>J: berjamaah, S: sendiri</small></p><div class="row" style="justify-content:space-between;align-items:start"><p>Orang tua<br><br><br>(..................)</p><p>Guru<br><br><br>${esc(D.set.guru||'(..................)')}</p></div>${CREDIT}</div>`}).join('');print()}
+function render(){$('app').innerHTML=guru?panel():me&&D.siswa[me]?siswa():login()}
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();pasang=e;if(!me&&!guru)render()});
+function instal(){pasang.prompt();pasang=null;render()}
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+render();kirim();
+</script></body></html>
